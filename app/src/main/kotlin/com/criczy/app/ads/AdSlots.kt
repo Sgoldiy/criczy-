@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -20,6 +21,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -28,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -46,7 +52,7 @@ fun NativeAdSlot(unit: AdUnit, slot: String, modifier: Modifier = Modifier) {
     val state by ads.state.collectAsState()
     if (!state.shows(unit)) return
     if (ads === PreviewAds) {
-        AdPlaceholder("Native ad · ${unit.key}", 300, modifier)
+        AdPlaceholder("Native ad · ${unit.key}", 144, modifier)
         return
     }
     val ad by produceState<NativeAd?>(null, unit, slot) { value = ads.nativeAd(unit, slot) }
@@ -65,11 +71,12 @@ fun NativeAdSlot(unit: AdUnit, slot: String, modifier: Modifier = Modifier) {
     }
 }
 
-private fun bindNative(view: NativeAdView, ad: NativeAd, text: Int, muted: Int, accent: Int, onAccent: Int) {
+internal fun bindNative(view: NativeAdView, ad: NativeAd, text: Int, muted: Int, accent: Int, onAccent: Int) {
     val headline = view.findViewById<TextView>(R.id.ad_headline)
     val body = view.findViewById<TextView>(R.id.ad_body)
     val advertiser = view.findViewById<TextView>(R.id.ad_advertiser)
-    val icon = view.findViewById<ImageView>(R.id.ad_icon)
+    // The list card has no icon; the hero has one.
+    val icon: ImageView? = view.findViewById(R.id.ad_icon)
     val cta = view.findViewById<Button>(R.id.ad_cta)
     val badge = view.findViewById<TextView>(R.id.ad_badge)
     val media = view.findViewById<MediaView>(R.id.ad_media)
@@ -81,14 +88,16 @@ private fun bindNative(view: NativeAdView, ad: NativeAd, text: Int, muted: Int, 
     body.visibility = if (ad.body.isNullOrBlank()) View.GONE else View.VISIBLE
     advertiser.text = ad.advertiser ?: ad.store ?: ""
     advertiser.setTextColor(muted)
-    icon.setImageDrawable(ad.icon?.drawable)
-    icon.visibility = if (ad.icon == null) View.GONE else View.VISIBLE
+    icon?.setImageDrawable(ad.icon?.drawable)
+    icon?.visibility = if (ad.icon == null) View.GONE else View.VISIBLE
     badge.setTextColor(onAccent)
     badge.background = GradientDrawable().apply { cornerRadius = 8f * view.resources.displayMetrics.density; setColor(accent) }
     cta.text = ad.callToAction
     cta.visibility = if (ad.callToAction.isNullOrBlank()) View.GONE else View.VISIBLE
     cta.setTextColor(onAccent)
     cta.backgroundTintList = ColorStateList.valueOf(accent)
+    // Images fill the small media box (cropped by the SDK, as AdMob allows); videos keep their own framing.
+    media.setImageScaleType(ImageView.ScaleType.CENTER_CROP)
     media.mediaContent = ad.mediaContent
     media.visibility = if (ad.mediaContent == null) View.GONE else View.VISIBLE
 
@@ -106,12 +115,12 @@ private fun bindNative(view: NativeAdView, ad: NativeAd, text: Int, muted: Int, 
  * matches what is seen, and it takes space only once an ad has loaded.
  */
 @Composable
-fun BannerAdSlot(unit: AdUnit, modifier: Modifier = Modifier) {
+fun BannerAdSlot(unit: AdUnit, modifier: Modifier = Modifier, label: Boolean = true) {
     val ads = LocalAds.current
     val state by ads.state.collectAsState()
     if (!state.shows(unit)) return
     if (ads === PreviewAds) {
-        AdPlaceholder("Banner ad · ${unit.key}", 60, modifier)
+        AdPlaceholder("Banner ad · ${unit.key}", if (label) 60 else 50, modifier)
         return
     }
     val context = LocalContext.current
@@ -121,7 +130,7 @@ fun BannerAdSlot(unit: AdUnit, modifier: Modifier = Modifier) {
         DisposableEffect(handle) { onDispose { handle.view.destroy() } }
         val loaded by handle.loaded.collectAsState()
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            if (loaded) {
+            if (loaded && label) {
                 Text("Ad", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
             }
             // Laid out even before it loads (the SDK needs it attached), but with no height until then.
@@ -130,9 +139,48 @@ fun BannerAdSlot(unit: AdUnit, modifier: Modifier = Modifier) {
     }
 }
 
+/** Lets a main screen hide the sticky banner for part of itself (the community tab). */
+@Stable
+class StickyBannerControl {
+    var hidden by mutableStateOf(false)
+}
+
+val LocalStickyBanner = staticCompositionLocalOf { StickyBannerControl() }
+
+/** Hides the sticky banner while [hide] is true and this is on screen. */
+@Composable
+fun HideStickyBanner(hide: Boolean) {
+    val control = LocalStickyBanner.current
+    DisposableEffect(control, hide) {
+        control.hidden = hide
+        onDispose { control.hidden = false }
+    }
+}
+
+/**
+ * The bottom of the five main screens: [bar] (the floating bottom bar, or nothing beside a rail), then the sticky
+ * banner ([screen] is a [StickyScreen] key) on an opaque strip that runs down under the system navigation bar, so
+ * the list scrolling behind never shows around the ad. One banner for all five screens, so switching tabs keeps it;
+ * it takes no space until an ad has loaded. Without the banner, the bar keeps clear of the navigation bar itself.
+ */
+@Composable
+fun StickyBannerArea(screen: String?, bar: @Composable () -> Unit) {
+    val state by LocalAds.current.state.collectAsState()
+    val control = LocalStickyBanner.current
+    val show = screen != null && !control.hidden && state.showsSticky(screen)
+    Column(if (show) Modifier else Modifier.navigationBarsPadding()) {
+        bar()
+        if (show) {
+            Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surface) {
+                Box(Modifier.navigationBarsPadding()) { BannerAdSlot(AdUnit.BANNER_STICKY, label = false) }
+            }
+        }
+    }
+}
+
 /** What placement screenshots show in place of an ad: the slot's real size and the unit's name. */
 @Composable
-private fun AdPlaceholder(label: String, heightDp: Int, modifier: Modifier) {
+internal fun AdPlaceholder(label: String, heightDp: Int, modifier: Modifier) {
     Box(
         modifier.fillMaxWidth().height(heightDp.dp)
             .border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp)),

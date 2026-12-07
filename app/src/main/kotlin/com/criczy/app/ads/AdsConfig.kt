@@ -5,12 +5,20 @@ import java.time.Instant
 import java.time.ZoneId
 
 /**
- * The seven ad units. Each has its own object under `ads_config` in Firebase Realtime Database, keyed by [key];
+ * The ad units. Each has its own object under `ads_config` in Firebase Realtime Database, keyed by [key];
  * see docs/ADS.md for every field. [testId] is Google's sample unit, used by debug builds whatever the database says.
  */
 enum class AdUnit(val key: String, val format: AdFormat, val testId: String) {
     NATIVE_HOME("native_home", AdFormat.NATIVE, "ca-app-pub-3940256099942544/2247696110"),
     NATIVE_NEWS("native_news", AdFormat.NATIVE, "ca-app-pub-3940256099942544/2247696110"),
+    /** The large ad at the top of Matches; image or video (the test unit is Google's native video sample). */
+    NATIVE_HOME_HERO("native_home_hero", AdFormat.NATIVE, "ca-app-pub-3940256099942544/1044960115"),
+    /** One card in a match's Summary tab, after the key moments. */
+    NATIVE_MATCH("native_match", AdFormat.NATIVE, "ca-app-pub-3940256099942544/2247696110"),
+    /** Under the floating bottom bar on the main screens listed in [AdUnitConfig.screens]. */
+    BANNER_STICKY("banner_sticky", AdFormat.BANNER, "ca-app-pub-3940256099942544/9214589741"),
+    /** Under an opened "See shot" or over replay in the commentary. */
+    BANNER_REPLAY("banner_replay", AdFormat.BANNER, "ca-app-pub-3940256099942544/9214589741"),
     BANNER_MATCH("banner_match", AdFormat.BANNER, "ca-app-pub-3940256099942544/9214589741"),
     BANNER_BROWSE("banner_browse", AdFormat.BANNER, "ca-app-pub-3940256099942544/9214589741"),
     INTERSTITIAL("interstitial", AdFormat.INTERSTITIAL, "ca-app-pub-3940256099942544/1033173712"),
@@ -19,6 +27,16 @@ enum class AdUnit(val key: String, val format: AdFormat, val testId: String) {
 }
 
 enum class AdFormat { NATIVE, BANNER, INTERSTITIAL, REWARDED, APP_OPEN }
+
+/** The five main screens, by the key used in `banner_sticky.screens`. */
+object StickyScreen {
+    const val HOME = "home"
+    const val SERIES = "series"
+    const val NEWS = "news"
+    const val FAVOURITES = "favourites"
+    const val MORE = "more"
+    val all = setOf(HOME, SERIES, NEWS, FAVOURITES, MORE)
+}
 
 /** One unit's settings. Fields a format does not use are ignored. */
 data class AdUnitConfig(
@@ -37,6 +55,8 @@ data class AdUnitConfig(
     val minAwayMinutes: Int = 120,
     /** Rewarded: hours without banners, interstitials and app open ads after watching. */
     val rewardHours: Int = 24,
+    /** Sticky banner: the main screens it shows on (keys of [StickyScreen]). */
+    val screens: Set<String> = StickyScreen.all,
 ) {
     val usable: Boolean get() = enabled && unitId.startsWith("ca-app-pub-")
 
@@ -44,7 +64,8 @@ data class AdUnitConfig(
         fun defaults(unit: AdUnit, unitId: String = "", enabled: Boolean = false) = when (unit) {
             AdUnit.NATIVE_HOME -> AdUnitConfig(enabled, unitId, firstPosition = 3, interval = 8)
             AdUnit.NATIVE_NEWS -> AdUnitConfig(enabled, unitId, firstPosition = 4, interval = 6)
-            AdUnit.BANNER_MATCH, AdUnit.BANNER_BROWSE -> AdUnitConfig(enabled, unitId)
+            AdUnit.NATIVE_HOME_HERO, AdUnit.NATIVE_MATCH -> AdUnitConfig(enabled, unitId)
+            AdUnit.BANNER_MATCH, AdUnit.BANNER_BROWSE, AdUnit.BANNER_STICKY, AdUnit.BANNER_REPLAY -> AdUnitConfig(enabled, unitId)
             AdUnit.INTERSTITIAL -> AdUnitConfig(enabled, unitId, minIntervalMinutes = 4, dailyCap = 3, graceHours = 48, quietAfterLinkMinutes = 10)
             AdUnit.REWARDED -> AdUnitConfig(enabled, unitId, rewardHours = 24)
             AdUnit.APP_OPEN -> AdUnitConfig(enabled, unitId, dailyCap = 1, graceHours = 168, quietAfterLinkMinutes = 10, minAwayMinutes = 120)
@@ -75,6 +96,8 @@ fun parseAdsConfig(value: Any?, debug: Boolean): AdsConfig {
     val root = value as? Map<*, *> ?: return if (debug) AdsConfig.Test else AdsConfig.Off
     fun Map<*, *>.bool(key: String, default: Boolean) = this[key] as? Boolean ?: default
     fun Map<*, *>.int(key: String, default: Int) = (this[key] as? Number)?.toInt()?.takeIf { it >= 0 } ?: default
+    fun Map<*, *>.strings(key: String): List<String>? =
+        (this[key] as? List<*>)?.filterIsInstance<String>() ?: (this[key] as? Map<*, *>)?.values?.filterIsInstance<String>()
     val units = AdUnit.entries.associateWith { unit ->
         val node = root[unit.key] as? Map<*, *>
         val base = AdUnitConfig.defaults(unit)
@@ -92,12 +115,11 @@ fun parseAdsConfig(value: Any?, debug: Boolean): AdsConfig {
                 quietAfterLinkMinutes = node.int("quiet_after_link_minutes", base.quietAfterLinkMinutes),
                 minAwayMinutes = node.int("min_away_minutes", base.minAwayMinutes),
                 rewardHours = node.int("reward_hours", base.rewardHours).coerceIn(1, 72),
+                screens = node.strings("screens")?.map { it.trim().lowercase() }?.toSet() ?: base.screens,
             )
         }
     }
-    val devices = (root["test_device_ids"] as? List<*>)?.filterIsInstance<String>()
-        ?: (root["test_device_ids"] as? Map<*, *>)?.values?.filterIsInstance<String>()
-        ?: emptyList()
+    val devices = root.strings("test_device_ids") ?: emptyList()
     return AdsConfig(root.bool("enabled", false), units, devices)
 }
 

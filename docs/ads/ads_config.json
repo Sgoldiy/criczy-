@@ -2,17 +2,34 @@
   "ads_config": {
     "enabled": true,
     "test_device_ids": [],
+    "native_home_hero": {
+      "enabled": true,
+      "unit_id": "REPLACE_WITH_NATIVE_ADVANCED_IMAGE_AND_VIDEO_UNIT_ID"
+    },
     "native_home": {
       "enabled": true,
-      "unit_id": "REPLACE_WITH_NATIVE_UNIT_ID",
+      "unit_id": "REPLACE_WITH_NATIVE_ADVANCED_UNIT_ID",
       "first_position": 3,
       "interval": 8
     },
     "native_news": {
       "enabled": true,
-      "unit_id": "REPLACE_WITH_NATIVE_UNIT_ID",
+      "unit_id": "REPLACE_WITH_NATIVE_ADVANCED_UNIT_ID",
       "first_position": 4,
       "interval": 6
+    },
+    "native_match": {
+      "enabled": true,
+      "unit_id": "REPLACE_WITH_NATIVE_ADVANCED_UNIT_ID"
+    },
+    "banner_sticky": {
+      "enabled": true,
+      "unit_id": "REPLACE_WITH_BANNER_UNIT_ID",
+      "screens": ["home", "series", "news", "favourites", "more"]
+    },
+    "banner_replay": {
+      "enabled": true,
+      "unit_id": "REPLACE_WITH_BANNER_UNIT_ID"
     },
     "banner_match": {
       "enabled": true,

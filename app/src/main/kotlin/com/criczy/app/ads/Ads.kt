@@ -24,6 +24,10 @@ data class AdsState(
         // The reward removes banners and full-screen ads; native ads, which look like content, stay.
         return unit.format == AdFormat.NATIVE || unit.format == AdFormat.REWARDED || now >= adFreeUntil
     }
+
+    /** The sticky banner on one of the five main screens ([StickyScreen] key). */
+    fun showsSticky(screen: String, now: Long = System.currentTimeMillis()): Boolean =
+        shows(AdUnit.BANNER_STICKY, now) && screen in config.unit(AdUnit.BANNER_STICKY).screens
 }
 
 /** A banner owned by one slot on screen; [loaded] turns true once there is an ad, so empty slots take no space. */

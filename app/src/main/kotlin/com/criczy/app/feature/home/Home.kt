@@ -5,6 +5,14 @@ import com.criczy.app.ads.AdUnit
 import com.criczy.app.ads.AdsPolicy
 import com.criczy.app.ads.LocalAds
 import com.criczy.app.ads.NativeAdSlot
+import com.criczy.app.ads.HeroHeader
+import com.criczy.app.ads.rememberHeroAd
+import com.criczy.app.ads.rememberHeroCollapse
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
@@ -186,12 +194,25 @@ fun HomeScreen(
 ) {
     val pager = rememberPagerState { tabs.size }
     val scope = rememberCoroutineScope()
+    // With a hero ad, the top of the screen is the ad; the top bar takes its place as the ad scrolls away.
+    val hero = rememberHeroAd()
+    val collapse = rememberHeroCollapse()
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { AppTitle("Criczy") },
-                actions = { IconButton(onClick = onSearch) { Icon(Icons.Outlined.Search, contentDescription = "Search") } },
-            )
+            val bar = @Composable { insets: WindowInsets ->
+                TopAppBar(
+                    title = { AppTitle("Criczy") },
+                    actions = { IconButton(onClick = onSearch) { Icon(Icons.Outlined.Search, contentDescription = "Search") } },
+                    windowInsets = insets,
+                )
+            }
+            if (hero == null) {
+                bar(TopAppBarDefaults.windowInsets)
+            } else {
+                Surface(color = MaterialTheme.colorScheme.surface) {
+                    Column(Modifier.statusBarsPadding()) { HeroHeader(collapse, hero) { bar(WindowInsets(0)) } }
+                }
+            }
         },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
@@ -225,7 +246,7 @@ fun HomeScreen(
                 when {
                     state.board.isInitialLoad -> SkeletonList()
                     state.board.isFailedEmpty -> ErrorState(state.board.error!!, onRefresh)
-                    else -> HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
+                    else -> HorizontalPager(pager, Modifier.fillMaxSize().then(if (hero != null) Modifier.nestedScroll(collapse.connection) else Modifier)) { page ->
                         when (page) {
                             0 -> LiveTab(state, onMatch, onCompetition, onOpenUrl, onNews)
                             1 -> MatchList(state.upcoming, state, onMatch, adKey = "upcoming", groupByDay = true, emptyTitle = "No upcoming matches", emptyBody = "Nothing scheduled matches this filter.")

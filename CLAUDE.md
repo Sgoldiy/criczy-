@@ -6,7 +6,7 @@ Read this before exploring. It records what is already known so it does not need
 
 Android cricket app (Kotlin, Jetpack Compose, Material 3) that replaces the owner's older app, Cricpeak (`Sgoldiy/CRICSCORE`, package `com.cricpeak.scorelive`). Do not modify that repository. Its audit is in `docs/CRICPEAK_AUDIT.md`; there is no need to read its code again.
 
-Status: feature-complete for v1.0.0 plus the fan community, match-day features, team picker, pinned live score, batting control and three home screen widgets; 188 test runs, 175 passing and 13 skipped (the gated store renders and live API checks; core:data tests run for debug and release), lint clean, release APK and AAB build. Never run on a real device or emulator.
+Status: feature-complete for v1.0.0 plus the fan community, match-day features, team picker, pinned live score, batting control and three home screen widgets; 191 test runs, 178 passing and 13 skipped (the gated store renders and live API checks; core:data tests run for debug and release), lint clean, release APK and AAB build. Run on the Pixel_10_Pro emulator (debug build, test ads) on 8 Dec 2026; never on a real device.
 
 ## Decisions already made by the owner (do not re-ask)
 
@@ -33,7 +33,7 @@ Dependency direction: `app → core:data → core:network, core:analytics → co
 ## Commands
 
 ```bash
-./gradlew test                     # all 188 test runs, about 5 minutes
+./gradlew test                     # all 191 test runs, about 5 minutes
 ./gradlew :app:testDebugUnitTest   # UI tests only; screenshots go to app/build/screenshots
 ./gradlew :app:lintDebug
 ./gradlew :app:assembleDebug :app:assembleRelease :app:bundleRelease
@@ -93,10 +93,12 @@ $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-
 - Claiming a username (`FirestoreCommunityBackend.claimUsername`): only `UsernameTakenException` means taken; a rules refusal (PERMISSION_DENIED) is logged under tag `CriczyCommunity`, sent to Crashlytics and shown as a refusal. An account whose `users/{uid}` already has a name keeps it. Debug builds need a `com.criczy.app.debug` app in Firebase for the community.
 - Firestore rules: write lookup paths one segment per variable (`/databases/$(database)/documents/users/$(me())`). A helper taking "users/abc" as one string (`$(path)` or `path(...)`) resolved to nothing on the real server and refused every claim, post, vote and report.
 - The replay ground is capped by `groundMaxWidth()` (480dp or half the screen height): `widthIn` must come before `fillMaxWidth`, or the full width wins.
-- Ads (`ads/`): `GoogleAds` behind `AdsBackend` (`NoAds` in tests, `PreviewAds` draws labelled placeholders for placement screenshots in `AdsTest`), provided as `LocalAds`. Each unit has its own object in Realtime Database `ads_config` (`parseAdsConfig`, cached on the phone); all caps live in the pure `AdsPolicy`. Debug builds always use Google's test unit ids; the AdMob app id comes from git-ignored `admob.properties` (sample id otherwise). Slots draw nothing until an ad loads; never place ads on live matches, the community, widgets or notifications. Placement table: `docs/ads/ad-placements.pdf`.
+- Ads (`ads/`): `GoogleAds` behind `AdsBackend` (`NoAds` in tests, `PreviewAds` draws labelled placeholders for placement screenshots in `AdsTest`), provided as `LocalAds`. Each unit has its own object in Realtime Database `ads_config` (`parseAdsConfig`, cached on the phone); all caps live in the pure `AdsPolicy`. Debug builds always use Google's test unit ids; the AdMob app id comes from git-ignored `admob.properties` (sample id otherwise). Slots draw nothing until an ad loads; never place ads in the community, Search, widgets or notifications (live matches are allowed since 8 Dec 2026: sticky banner on Matches → Live, replay banners). Placement table: `docs/ADS.md` (the PDF is older). Matches has a hero native ad (`HeroAd.kt`): no top bar while it is in view, `HeroCollapse` (nested scroll on the pager, inside pull-to-refresh) reveals the bar as the ad scrolls away; the bar must never overlap the ad. The sticky banner (`StickyBanner`, in the NavHost bottom bar) is one banner for all five tabs; a screen hides it with `HideStickyBanner`.
 - Widgets (`widget/`): Score (3×1), Live score (4×2) and Match centre (4×3) share one `WidgetData` snapshot: the pinned match first, then `pickWidgetMatch`. They update from `MatchAlertWorker` (15 min), the refresh button (`RefreshWidgetsAction`) and every 30 s while a match is pinned (`Widgets.onPinnedDetail`). Widgets tint white shapes with SRC_ATOP, so a translucent fill turns white: blend it with `over()`, never `copy(alpha)`. Each widget lays out by `LocalSize` (`SizeMode.Responsive`); `WidgetsTest` renders them through `GlanceRemoteViews` to `app/build/screenshots/widgets`, and the picker previews (`drawable-nodpi/widget_preview_*.webp`) are its `preview-*.png` (invented teams) saved as WebP.
 - Onboarding ends with `TeamPickerRoute` (up to 5 teams, saved as favourites). Pinning a live match (`LiveScoreService`, pin icon on the match screen) is a `specialUse` foreground service: the Play Console needs a foreground-service declaration for it before release.
 - A UI test that waits on a view model's Room write must pump the main looper inside `waitUntil` (`Thread.sleep(20); shadowOf(mainLooper).idle()`); a plain `waitUntil { done }` hangs.
+- Emulator on the owner's Mac: if it cannot resolve hosts (ads fail with "Unable to resolve host", scores never load), restart it with `emulator -avd Pixel_10_Pro -dns-server 8.8.8.8,1.1.1.1`; use Android Studio's JBR as `JAVA_HOME` for Gradle. Test ads open Google's "native ad validator" popup; that is expected.
+- Nothing may float over an ad: the commentary "New ball" button takes its own row above the feed for this reason. Native ads are compact, at AdMob's minimum media size: list cards (`ad_native_card.xml`) 120 × 120dp media beside the text (about 144dp), the hero (`ad_native_hero.xml`) 213 × 120dp media beside the text (about 176dp).
 - CI: `.github/workflows/checks.yml` runs tests, lint and a release build on every push and keeps the APK as the `criczy-release-apk` artifact.
 - Pushing needs the Claude GitHub App to have write access to `Sgoldiy/criczy-`. A 403 on push is a permission problem for the owner to fix, not something to retry.
 

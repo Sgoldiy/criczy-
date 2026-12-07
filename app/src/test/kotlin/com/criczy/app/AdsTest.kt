@@ -16,6 +16,13 @@ import com.criczy.app.ads.AdUnitConfig
 import com.criczy.app.ads.AdsConfig
 import com.criczy.app.ads.AdsHistory
 import com.criczy.app.ads.AdsPolicy
+import com.criczy.app.ads.AdsState
+import com.criczy.app.ads.StickyScreen
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.onRoot
 import com.criczy.app.ads.LocalAds
 import com.criczy.app.ads.PreviewAds
 import com.criczy.app.ads.parseAdsConfig
@@ -124,6 +131,21 @@ class AdsTest {
     }
 
     @Test
+    fun `the sticky banner shows only on the screens the database lists`() {
+        val all = parseAdsConfig(database + ("banner_sticky" to mapOf("enabled" to true, "unit_id" to "ca-app-pub-1111/5555")), debug = false)
+        assertEquals(StickyScreen.all, all.unit(AdUnit.BANNER_STICKY).screens, "no list: all five")
+        val some = parseAdsConfig(
+            database + ("banner_sticky" to mapOf("enabled" to true, "unit_id" to "ca-app-pub-1111/5555", "screens" to listOf("Home", " news "))),
+            debug = false,
+        )
+        val state = AdsState(ready = true, config = some)
+        assertTrue(state.showsSticky(StickyScreen.HOME))
+        assertTrue(state.showsSticky(StickyScreen.NEWS))
+        assertFalse(state.showsSticky(StickyScreen.MORE))
+        assertFalse(state.copy(adFreeUntil = Long.MAX_VALUE).showsSticky(StickyScreen.HOME), "rewarded: no banners")
+    }
+
+    @Test
     fun `debug builds always use Google's test units`() {
         val config = parseAdsConfig(database, debug = true)
         assertEquals(AdUnit.NATIVE_HOME.testId, config.unit(AdUnit.NATIVE_HOME).unitId)
@@ -142,8 +164,42 @@ class AdsTest {
         assertTrue(compose.onAllNodesWithText("Native ad", substring = true).fetchSemanticsNodes().isEmpty(), "live tab")
         compose.onNodeWithText("Results").performClick()
         compose.awaitText("Melbourne Stars Women win by 6 runs")
-        compose.awaitText("Native ad · native_home")
+        // Below the hero ad, the first list ad is under the fold.
+        compose.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText("Native ad · native_home"))
         compose.screenshot("ads/home-results-native")
+    }
+
+    @Test
+    fun `matches opens on the hero ad with no top bar, which returns as the ad scrolls away`() {
+        launch()
+        compose.awaitText("Afghanistan Men")
+        compose.awaitText("Native video ad · native_home_hero")
+        compose.awaitText("Banner ad · banner_sticky")
+        compose.screenshot("ads/home-hero")
+        compose.onRoot().performTouchInput { swipeUp(startY = bottom * 0.75f, endY = bottom * 0.25f) }
+        compose.waitForIdle()
+        compose.screenshot("ads/home-hero-scrolled")
+        compose.onRoot().performTouchInput { swipeDown(startY = bottom * 0.3f, endY = bottom * 0.9f) }
+        compose.waitForIdle()
+        compose.screenshot("ads/home-hero-back")
+    }
+
+    @Test
+    fun `an opened shot replay has a banner under it, and a finished summary a native card`() {
+        launch()
+        compose.awaitText("Afghanistan Men")
+        compose.onNodeWithText("Results").performClick()
+        compose.awaitText("Melbourne Stars Women win by 6 runs")
+        compose.onAllNodesWithText("Melbourne Stars Women win by 6 runs").onFirst().performClick()
+        compose.awaitText("Scorecard")
+        compose.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText("Native ad · native_match"))
+        compose.screenshot("ads/match-summary-native")
+        compose.onNodeWithText("Commentary").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("See shot · WICKET").fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(compose.onAllNodesWithText("Banner ad · banner_replay").fetchSemanticsNodes().isEmpty(), "closed replay: no banner")
+        compose.onNodeWithText("See shot · WICKET").performClick()
+        compose.awaitText("Banner ad · banner_replay")
+        compose.screenshot("ads/match-replay-banner")
     }
 
     @Test
@@ -161,7 +217,7 @@ class AdsTest {
     }
 
     @Test
-    fun `a live match has no ads`() {
+    fun `a live match has no scorecard banner`() {
         launch()
         compose.awaitText("Afghanistan Men")
         compose.onAllNodesWithText("Afghanistan Men").onFirst().performClick()
@@ -177,7 +233,9 @@ class AdsTest {
         compose.awaitText("Afghanistan Men")
         compose.onAllNodesWithText("Series").onFirst().performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithText("COMING UP", substring = true).fetchSemanticsNodes().isNotEmpty() }
-        compose.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText("Banner ad", substring = true))
+        // The sticky banner replaces the one that ended the list.
+        compose.awaitText("Banner ad · banner_sticky")
+        assertTrue(compose.onAllNodesWithText("Banner ad · banner_browse").fetchSemanticsNodes().isEmpty())
         compose.screenshot("ads/series-banner")
         compose.onAllNodesWithText("News").onFirst().performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithText("VIDEOS").fetchSemanticsNodes().isNotEmpty() }
@@ -187,5 +245,9 @@ class AdsTest {
         compose.onAllNodesWithText("More").onFirst().performClick()
         compose.onNodeWithText("Hide ads for 24 hours").performScrollTo()
         compose.screenshot("ads/more-rewarded")
+        compose.onAllNodesWithText("Favourites").onFirst().performClick()
+        compose.awaitText("Banner ad · banner_sticky")
+        compose.onNodeWithText("Community").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Banner ad · banner_sticky").fetchSemanticsNodes().isEmpty() }
     }
 }

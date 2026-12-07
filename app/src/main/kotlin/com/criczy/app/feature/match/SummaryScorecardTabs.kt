@@ -2,6 +2,7 @@ package com.criczy.app.feature.match
 
 import com.criczy.app.ads.AdUnit
 import com.criczy.app.ads.BannerAdSlot
+import com.criczy.app.ads.NativeAdSlot
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.items
@@ -161,6 +162,10 @@ internal fun SummaryTab(
         }
         if (moments.isNotEmpty()) {
             item(key = "moments") { KeyMomentsPanel(detail, commentary, moments, onOpenBall = { onOpenCommentary(it) }, onSeeAll = { onOpenCommentary(null) }) }
+        }
+        // One native card in a finished match's summary, after the key moments (or the result).
+        if (match.state == MatchState.COMPLETED) {
+            item(key = "ad") { NativeAdSlot(AdUnit.NATIVE_MATCH, "match-${match.id}") }
         }
         detail.innings.forEach { innings ->
             item(key = "top-${innings.number}") { TopPerformersPanel(detail, innings, actions.onPlayer) }

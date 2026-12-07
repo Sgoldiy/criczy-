@@ -1,5 +1,6 @@
 package com.criczy.app.feature.favourites
 
+import com.criczy.app.ads.HideStickyBanner
 import com.criczy.app.ui.components.bottomBarPadding
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
@@ -128,6 +129,8 @@ fun FavouritesScreen(
     onFollowTeam: (Team) -> Unit = {},
 ) {
     var tab by rememberSaveable { mutableIntStateOf(initialTab) }
+    // No ads next to fans' posts.
+    HideStickyBanner(hide = tab == 1)
     Scaffold(topBar = { TopAppBar(title = { AppTitle("Favourites") }) }) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             TabRow(selectedTabIndex = tab) {

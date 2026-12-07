@@ -15,6 +15,7 @@ import com.google.android.gms.ads.FullScreenContentCallback
 import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.MobileAds
 import com.google.android.gms.ads.RequestConfiguration
+import com.google.android.gms.ads.VideoOptions
 import com.google.android.gms.ads.appopen.AppOpenAd
 import com.google.android.gms.ads.interstitial.InterstitialAd
 import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
@@ -146,6 +147,8 @@ class GoogleAds(private val context: Context, private val debug: Boolean) : AdsB
             // Initialising on a background thread keeps the first frames smooth.
             withContext(Dispatchers.IO) { MobileAds.initialize(context) {} }
             _state.update { it.copy(ready = true) }
+            // Matches opens first, so its top ad is ready by the time the board has loaded.
+            prepareNative(AdUnit.NATIVE_HOME_HERO)
             prepareNative(AdUnit.NATIVE_HOME)
         }
     }
@@ -201,6 +204,8 @@ class GoogleAds(private val context: Context, private val debug: Boolean) : AdsB
                 NativeAdOptions.Builder()
                     .setMediaAspectRatio(NativeAdOptions.NATIVE_MEDIA_ASPECT_RATIO_LANDSCAPE)
                     .setAdChoicesPlacement(NativeAdOptions.ADCHOICES_TOP_RIGHT)
+                    // Video plays muted; the viewer taps it for sound (AdMob's own controls).
+                    .setVideoOptions(VideoOptions.Builder().setStartMuted(true).build())
                     .build(),
             )
             .build()

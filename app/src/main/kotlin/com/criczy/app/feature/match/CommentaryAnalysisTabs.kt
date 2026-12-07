@@ -227,8 +227,17 @@ private fun CommentaryFeed(
                 )
             }
         }
-        Box(Modifier.fillMaxSize()) {
-            LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 28.dp)) {
+        // The "New ball" button takes its own row above the feed instead of floating over it, so it never covers
+        // the feed or an ad in it (AdMob forbids app controls over an ad).
+        Column(Modifier.fillMaxSize()) {
+            NewBallButton(
+                latest = unseen.takeIf { filter == CommentaryFilter.ALL },
+                modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 6.dp),
+            ) {
+                unseen = null
+                scope.launch { listState.animateScrollToItem(0) }
+            }
+            LazyColumn(Modifier.fillMaxWidth().weight(1f), state = listState, contentPadding = PaddingValues(bottom = 28.dp)) {
                 if (filter == CommentaryFilter.ALL) {
                     state.overs.forEachIndexed { overIndex, over ->
                         val title = when {
@@ -288,13 +297,6 @@ private fun CommentaryFeed(
                     }
                 }
             }
-            NewBallButton(
-                latest = unseen.takeIf { filter == CommentaryFilter.ALL },
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp),
-            ) {
-                unseen = null
-                scope.launch { listState.animateScrollToItem(0) }
-            }
         }
     }
 }
@@ -309,8 +311,8 @@ private fun NewBallButton(latest: LatestBall?, modifier: Modifier = Modifier, on
     AnimatedVisibility(
         visible = latest != null,
         modifier = modifier,
-        enter = slideInVertically { -it } + fadeIn(),
-        exit = slideOutVertically { -it } + fadeOut(),
+        enter = expandVertically() + fadeIn(),
+        exit = shrinkVertically() + fadeOut(),
     ) {
         val story = remember(shown?.id) { shown?.let { ballStory(it.ball) } }
         Row(
@@ -485,6 +487,8 @@ internal fun OverReplayPanel(detail: MatchDetail, over: Over) {
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) { stats.forEach { Pill(it) } }
+            // One banner under the opened replay (only one replay is open at a time), clear of the controls above.
+            BannerAdSlot(AdUnit.BANNER_REPLAY, Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp))
         }
     }
 }
@@ -621,6 +625,8 @@ private fun BallReplayPanel(detail: MatchDetail, ball: Ball) {
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) { facts.forEach { Pill(it) } }
             }
+            // One banner under the opened replay (only one replay is open at a time), clear of the controls above.
+            BannerAdSlot(AdUnit.BANNER_REPLAY, Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp))
         }
     }
 }
