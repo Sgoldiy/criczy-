@@ -68,6 +68,20 @@ Criczy is an independent app. It is not affiliated with or endorsed by any crick
 Welcome to Criczy: live scores, ball-by-ball commentary with shot replays, match analysis, a pinned live score, three home screen widgets and a fan community for your teams.
 ```
 
+## Release notes, closed test 1.0.0 (370/500)
+
+```
+Thanks for testing Criczy!
+
+• Live scores, scorecards and ball-by-ball commentary with shot replays
+• Match analysis: worm, Manhattan, wagon wheel and pitch map
+• Follow up to 5 teams and get match alerts
+• Pin a live score and add home screen widgets
+• Fan community: join with just a username
+
+Found a bug or something missing? Tell us through the Play Store feedback.
+```
+
 ## Graphics
 
 | Play Console field | File |
