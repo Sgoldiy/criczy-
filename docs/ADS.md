@@ -82,8 +82,8 @@ where the law requires a way to change the choice. Create the GDPR and US state 
 1. AdMob: add the app, create the units (native ×2, banner ×2, interstitial, rewarded, app open), and the GDPR and US
    state messages.
 2. AdMob → Blocking controls: block gambling, betting and real-money gaming categories; maximum ad content rating T.
-3. `admob.properties` in the project root (never committed): `admob.appId=ca-app-pub-…~…`. Without it, builds carry
-   Google's sample app id and show only test ads.
+3. AdMob app id: `ca-app-pub-7921165534033941~5722130656`, set in `app/build.gradle.kts` (done). `admob.properties`
+   with `admob.appId=…` can override it.
 4. Firebase: create the Realtime Database, publish `firebase/database.rules.json`, import `docs/ads/ads_config.json`
    and fill in the unit ids. Download `google-services.json` again afterwards, so it contains the database URL.
 5. `app-ads.txt` on the developer website (the GitHub Pages site): the line AdMob shows under Apps → app-ads.txt.
