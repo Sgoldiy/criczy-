@@ -6,13 +6,13 @@ Read this before exploring. It records what is already known so it does not need
 
 Android cricket app (Kotlin, Jetpack Compose, Material 3) that replaces the owner's older app, Cricpeak (`Sgoldiy/CRICSCORE`, package `com.cricpeak.scorelive`). Do not modify that repository. Its audit is in `docs/CRICPEAK_AUDIT.md`; there is no need to read its code again.
 
-Status: feature-complete for v1.0.0 plus the fan community, match-day features, team picker, pinned live score, batting control and three home screen widgets; 203 test runs, 190 passing and 13 skipped (the gated store renders and live API checks; core:data tests run for debug and release), lint clean, release APK and AAB build. Run on the Pixel_10_Pro emulator (debug build, test ads) on 8 Dec 2026; never on a real device.
+Status: feature-complete for v1.0.0 plus the fan community, match-day features, team picker, pinned live score, batting control and three home screen widgets; 207 test runs, 194 passing and 13 skipped (the gated store renders and live API checks; core:data tests run for debug and release), lint clean, release APK and AAB build. Run on the Pixel_10_Pro emulator (debug build, test ads) on 8 Dec 2026; never on a real device.
 
 ## Decisions already made by the owner (do not re-ask)
 
 - Data source stays the cricket.com.au API, kept behind `CricketRemoteDataSource` so it can be swapped.
 - AI (Gemini) is deferred. Ads are in (AdMob, owner's request, 18 Nov 2026): native, banner, interstitial, rewarded (opt-in "hide ads", no locks) and app open, configured from Firebase Realtime Database; see `docs/ADS.md`.
-- Firebase is used for the fan community (anonymous Auth + Firestore), the ad configuration (Realtime Database `ads_config`, read-only) and crash reports (Crashlytics, release builds only, owner's request 18 Nov 2026; its Gradle plugin is applied with google-services, only when `app/google-services.json` exists); no Analytics or Messaging. Design and console setup: `docs/FIREBASE.md`, `docs/ADS.md`.
+- Firebase is used for the fan community (anonymous Auth + Firestore), the ad configuration (Realtime Database `ads_config`, read-only) and crash reports (Crashlytics, release builds only, owner's request 18 Nov 2026; its Gradle plugin is applied with google-services, only when `app/google-services.json` exists). Analytics (automatic events only, off until consent: `stats/UsageAnalytics`) and an install total (`stats/installs`, `stats/InstallCounter`) were added on 28 Dec 2026 at the owner's request; no Messaging. Design and console setup: `docs/FIREBASE.md`, `docs/ADS.md`.
 - No premium purchases.
 - App name is Criczy, application id `com.criczy.app` (renamed from `app.criczy` on 18 Nov 2026, before any Play upload; packages and source folders match it). Never change it again once published.
 
@@ -33,7 +33,7 @@ Dependency direction: `app → core:data → core:network, core:analytics → co
 ## Commands
 
 ```bash
-./gradlew test                     # all 203 test runs
+./gradlew test                     # all 207 test runs
 ./gradlew :app:testDebugUnitTest   # UI tests only; screenshots go to app/build/screenshots
 ./gradlew :app:lintDebug
 ./gradlew :app:assembleDebug :app:assembleRelease :app:bundleRelease

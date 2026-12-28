@@ -1,10 +1,10 @@
 # Criczy privacy policy
 
-_Last updated: 28 December 2026 (where ads appear)_
+_Last updated: 28 December 2026 (where ads appear, app statistics)_
 
 ## Summary
 
-Criczy never asks for an email address, phone number or password, and contains no analytics software (only crash reports, below). It shows ads from Google AdMob, which uses your device's advertising ID; where the law requires it, you are asked for consent first. If you join the fan community, the username you choose and what you post are stored with Google Firebase, and posts are deleted after 24 hours.
+Criczy never asks for an email address, phone number or password. It counts installs and measures how the app is used with Google Analytics (below). It shows ads from Google AdMob, which uses your device's advertising ID; where the law requires it, you are asked for consent first. If you join the fan community, the username you choose and what you post are stored with Google Firebase, and posts are deleted after 24 hours.
 
 ## What stays on your device
 
@@ -25,6 +25,10 @@ Delete your community account at any time: Favourites → Community → ⋮ → 
 ## Ads
 
 Criczy shows ads from Google AdMob in lists, at the bottom of the main screens, under shot replays, at the end of some pages and, now and then, full screen between pages or when you come back to the app. Full-screen ads never cover a live match, and there are no ads in notifications or widgets. To show and measure ads, Google receives your device's advertising ID, IP address (from which an approximate location can be worked out) and how you interact with ads. In the European Economic Area, the UK and some US states, you are asked for consent before ads use this data, and you can change your choice at any time in More, under Ad privacy choices. You can reset or delete your advertising ID in your phone's settings. Google's use of this data is described at [policies.google.com/technologies/partner-sites](https://policies.google.com/technologies/partner-sites). Which ads appear and how often is set remotely through Firebase Realtime Database, which receives your IP address to provide the service.
+
+## App statistics
+
+When a new install is first opened, the app adds one to a total kept in Firebase; nothing about you or your phone is stored with it, though Firebase receives your IP address to provide the service. Criczy also uses Google Analytics for Firebase to see how many people use the app, in which countries and on which versions. It collects an app instance identifier, your device's advertising ID, the phone model and Android version, approximate location worked out from your IP address, and when the app is opened. It does not receive your username, posts, favourites or the matches you view. In the European Economic Area and the UK it runs only if you agree, and you can change your choice in More, under Ad privacy choices.
 
 ## Crash reports
 

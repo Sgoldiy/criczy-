@@ -5,6 +5,11 @@
     "ads_config": {
       ".read": true,
       ".write": false
+    },
+    "stats": {
+      "installs": {
+        ".write": "newData.isNumber() && newData.val() === (data.exists() ? data.val() : 0) + 1"
+      }
     }
   }
 }
