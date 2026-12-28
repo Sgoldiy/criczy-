@@ -52,7 +52,7 @@
         </activity>
 
         <!-- Home screen widgets, smallest first: they appear in this order in the widget picker. -->
-        <!-- AdMob: the app id comes from admob.properties (Google's sample id otherwise). The two flags move
+        <!-- AdMob: the app id is set in app/build.gradle.kts (admob.properties can override it). The two flags move
              SDK start-up and ad loading work off the main thread, so ads never make the app stutter. -->
         <!-- Crash reports (Firebase Crashlytics): release builds only. -->
         <meta-data android:name="firebase_crashlytics_collection_enabled" android:value="${crashReports}" />

@@ -29,13 +29,13 @@ val keystoreProperties = Properties().apply {
 }
 
 // The AdMob app id must be in the manifest at build time; ad unit ids come from Firebase Realtime Database
-// at run time. Put admob.appId=ca-app-pub-…~… in admob.properties (never committed). Without it, builds use
-// Google's sample app id, which only serves test ads: fine for development and CI, never for Play.
+// at run time. Criczy's app id is public (it ships in every APK), so it is the default here; admob.appId in
+// admob.properties (never committed) overrides it. Debug builds still request only Google's test unit ids.
 val admobProperties = Properties().apply {
     val file = rootProject.file("admob.properties")
     if (file.exists()) file.inputStream().use(::load)
 }
-val admobAppId: String = admobProperties.getProperty("admob.appId") ?: "ca-app-pub-3940256099942544~3347511713"
+val admobAppId: String = admobProperties.getProperty("admob.appId") ?: "ca-app-pub-7921165534033941~5722130656"
 
 android {
     namespace = "com.criczy.app"
