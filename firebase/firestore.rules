@@ -7,7 +7,9 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     function signedIn() { return request.auth != null; }
-    function doc(path) { return /databases/$(database)/documents/$(path); }
+    // Lookups spell out each segment: a helper taking "users/abc" as one string resolves to nothing.
+    function userDoc(uid) { return /databases/$(database)/documents/users/$(uid); }
+    function nameDoc(n) { return /databases/$(database)/documents/usernames/$(n); }
     function me() { return request.auth.uid; }
     function validName(n) { return n is string && n.matches('^[A-Za-z0-9_]{3,20}$'); }
     function within24h(t) {
@@ -20,7 +22,7 @@ service cloud.firestore {
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['uid'])
         && request.resource.data.uid == me()
-        && getAfter(doc('users/' + me())).data.username.lower() == name;
+        && getAfter(userDoc(me())).data.username.lower() == name;
       // Deleting the account frees the name.
       allow delete: if signedIn() && resource.data.uid == me();
     }
@@ -31,7 +33,7 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['username', 'createdAt'])
         && validName(request.resource.data.username)
         && request.resource.data.createdAt == request.time
-        && getAfter(doc('usernames/' + request.resource.data.username.lower())).data.uid == uid;
+        && getAfter(nameDoc(request.resource.data.username.lower())).data.uid == uid;
       // Posting stamps one allowance, to now: lastPostAt once every 24 hours, or
       // lastMatchPostAt (an extra post during a live match) once every 4 hours.
       function stamp(field, gapHours) {
@@ -45,7 +47,7 @@ service cloud.firestore {
 
     match /communities/{community}/posts/{postId} {
       function post() { return request.resource.data; }
-      function author() { return get(doc('users/' + me())).data; }
+      function author() { return get(userDoc(me())).data; }
 
       function validPost() {
         return community.matches('^(all|team-[0-9]+)$')
@@ -59,8 +61,8 @@ service cloud.firestore {
           && post().createdAt == request.time
           && within24h(post().expireAt)
           // Posted together with a stamp on users/{uid}, whose rule enforces the allowance.
-          && (getAfter(doc('users/' + me())).data.get('lastPostAt', null) == request.time
-              || (post().get('matchId', null) is int && getAfter(doc('users/' + me())).data.get('lastMatchPostAt', null) == request.time));
+          && (getAfter(userDoc(me())).data.get('lastPostAt', null) == request.time
+              || (post().get('matchId', null) is int && getAfter(userDoc(me())).data.get('lastMatchPostAt', null) == request.time));
       }
 
       // Match polls ("Who wins?", "Player of the match?") are opened by the first phone to
@@ -78,21 +80,21 @@ service cloud.firestore {
       }
 
       function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
-      function votePath() { return 'communities/' + community + '/posts/' + postId + '/votes/' + me(); }
+      function votePath() { return /databases/$(database)/documents/communities/$(community)/posts/$(postId)/votes/$(me()); }
       function countUp(key, choice) {
         return changed().hasOnly([key])
           && request.resource.data[key] == resource.data[key] + 1
-          && getAfter(doc(votePath())).data.choice == choice;
+          && getAfter(votePath()).data.choice == choice;
       }
       function validVote() {
-        return !exists(doc(votePath())) && existsAfter(doc(votePath()))
+        return !exists(votePath()) && existsAfter(votePath())
           && (countUp('c0', 0) || countUp('c1', 1) || countUp('c2', 2) || countUp('c3', 3));
       }
-      function reportPath() { return 'communities/' + community + '/posts/' + postId + '/reports/' + me(); }
+      function reportPath() { return /databases/$(database)/documents/communities/$(community)/posts/$(postId)/reports/$(me()); }
       function validReport() {
         return changed().hasOnly(['reports'])
           && request.resource.data.reports == resource.data.reports + 1
-          && !exists(doc(reportPath())) && existsAfter(doc(reportPath()));
+          && !exists(reportPath()) && existsAfter(reportPath());
       }
 
       allow get: if signedIn();

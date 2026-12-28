@@ -198,8 +198,8 @@ fun SeriesListScreen(
                                 }
                             }
                         }
+                        // The sticky banner under the bottom bar is this screen's ad.
                         if (shown.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { EmptyState("No series", "No series match this filter.") }
-                        else item(span = { GridItemSpan(maxLineSpan) }, key = "ad") { BannerAdSlot(AdUnit.BANNER_BROWSE) }
                     }
                 }
             }
@@ -404,6 +404,7 @@ private fun CompetitionMatches(matches: Loadable<MatchBoard>, onMatch: (Int) -> 
                 items(list, key = { it.id }) { MatchCard(it, { onMatch(it.id) }) }
             }
         }
+        item(span = { GridItemSpan(maxLineSpan) }, key = "ad") { BannerAdSlot(AdUnit.BANNER_BROWSE) }
     }
 }
 

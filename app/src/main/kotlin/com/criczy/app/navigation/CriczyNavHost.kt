@@ -79,6 +79,10 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.ui.platform.LocalLayoutDirection
 import com.criczy.app.ui.components.LocalBottomBarInset
+import com.criczy.app.ads.LocalStickyBanner
+import androidx.compose.runtime.remember
+import com.criczy.app.ads.StickyBannerArea
+import com.criczy.app.ads.StickyBannerControl
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
@@ -158,7 +162,7 @@ private fun FloatingBottomBar(current: String?, onSelect: (String) -> Unit) {
     val accent = cricketColors.accent
     val selectedIndex = destinations.indexOfFirst { it.route == current }.coerceAtLeast(0)
     Box(
-        Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 18.dp, end = 18.dp, bottom = 8.dp, top = 4.dp),
+        Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 8.dp, top = 4.dp),
     ) {
         Surface(
             shape = RoundedCornerShape(24.dp),
@@ -255,18 +259,24 @@ fun CriczyNavHost(navController: NavHostController = rememberNavController()) {
         }
     }
 
+    val stickyBanner = remember { StickyBannerControl() }
+    CompositionLocalProvider(LocalStickyBanner provides stickyBanner) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // Phones get a bottom bar; tablets, foldables and landscape get a side rail.
         val useRail = maxWidth >= 600.dp
         Scaffold(
             bottomBar = {
                 // The bar slides away under detail screens instead of vanishing.
+                // The sticky banner sits under it (8dp apart, so a tab tap never lands on the ad), above the
+                // system navigation area; on tablets it is alone at the bottom, beside the rail.
                 AnimatedVisibility(
-                    visible = showBars && !useRail,
+                    visible = showBars,
                     enter = expandVertically(tween(PUSH_MS)) + fadeIn(tween(PUSH_MS)),
                     exit = shrinkVertically(tween(PUSH_MS)) + fadeOut(tween(PUSH_MS / 2)),
                 ) {
-                    FloatingBottomBar(current) { navController.toTopLevel(it) }
+                    StickyBannerArea(current ?: Routes.HOME) {
+                        if (!useRail) FloatingBottomBar(current) { navController.toTopLevel(it) }
+                    }
                 }
             },
         ) { padding ->
@@ -338,5 +348,6 @@ fun CriczyNavHost(navController: NavHostController = rememberNavController()) {
                 }
             }
         }
+    }
     }
 }

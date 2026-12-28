@@ -1,9 +1,9 @@
 package com.criczy.app.feature.match
 
 import androidx.compose.runtime.DisposableEffect
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.runtime.SideEffect
+import androidx.lifecycle.ViewModel
+import java.lang.ref.WeakReference
 import androidx.activity.compose.LocalActivity
 import com.criczy.app.ads.LocalAds
 import android.widget.Toast
@@ -127,7 +127,9 @@ fun MatchRoute(
     val event by vm.scoreEvent.collectAsStateWithLifecycle()
     val series by vm.seriesMatches.collectAsStateWithLifecycle()
     val pinned by LiveScoreService.pinned.collectAsStateWithLifecycle()
-    FinishedMatchBreak(finished = detail.data?.detail?.match?.state == MatchState.COMPLETED)
+    val matchState = detail.data?.detail?.match?.state
+    FinishedMatchBreak(finished = matchState == MatchState.COMPLETED)
+    LiveMatchOnScreen(live = matchState != null && matchState != MatchState.COMPLETED && matchState != MatchState.UPCOMING)
     MatchScreen(
         pinned = pinned == matchId,
         detail = detail, commentary = commentary, analysis = analysis, highlights = highlights,
@@ -324,24 +326,40 @@ internal fun TabEmpty(title: String, body: String) {
     Box(Modifier.fillMaxSize()) { EmptyState(title, body, Modifier.height(260.dp)) }
 }
 
+/** Lives as long as the match page is in the back stack; cleared when the user has gone back from it. */
+class MatchExit : ViewModel() {
+    var onExit: () -> Unit = {}
+    override fun onCleared() = onExit()
+}
+
 /**
  * Leaving a finished match is a natural break: the interstitial is loaded when the match opens, so it is ready, and
  * shown (if the caps allow) once the user goes back. Never for a match in play, and not when moving on to a player
- * or team page from here, or on rotation.
+ * or team page from here, on rotation, or when leaving the app. A view model, because the page itself is gone from the
+ * composition before its back stack entry is destroyed, so an observer removed with the page never hears of it.
  */
 @Composable
-private fun FinishedMatchBreak(finished: Boolean) {
+internal fun FinishedMatchBreak(finished: Boolean) {
     if (!finished) return
     val ads = LocalAds.current
     val activity = LocalActivity.current ?: return
-    val owner = LocalLifecycleOwner.current
+    val exit: MatchExit = viewModel { MatchExit() }
     LaunchedEffect(Unit) { ads.prepareInterstitial(activity) }
-    DisposableEffect(owner) {
-        val observer = LifecycleEventObserver { _, event ->
-            // The back stack entry is destroyed only when the match screen is popped.
-            if (event == Lifecycle.Event.ON_DESTROY && !activity.isChangingConfigurations && !activity.isFinishing) ads.onNaturalBreak(activity)
+    SideEffect {
+        val current = WeakReference(activity)
+        exit.onExit = {
+            current.get()?.let { if (!it.isChangingConfigurations && !it.isFinishing && !it.isDestroyed) ads.onNaturalBreak(it) }
         }
-        owner.lifecycle.addObserver(observer)
-        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+}
+
+/** While a match in progress (breaks included) is on screen, no full-screen ad covers it (coming back to the app would show one). */
+@Composable
+private fun LiveMatchOnScreen(live: Boolean) {
+    if (!live) return
+    val ads = LocalAds.current
+    DisposableEffect(ads) {
+        ads.liveMatchOnScreen(true)
+        onDispose { ads.liveMatchOnScreen(false) }
     }
 }

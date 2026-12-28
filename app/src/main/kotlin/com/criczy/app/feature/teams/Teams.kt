@@ -154,6 +154,7 @@ fun TeamsScreen(
                                 }
                             }
                         }
+                        if (shown.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "ad") { BannerAdSlot(AdUnit.BANNER_BROWSE) }
                     }
                 }
             }

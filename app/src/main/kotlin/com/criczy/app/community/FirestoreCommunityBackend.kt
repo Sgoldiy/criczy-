@@ -1,7 +1,9 @@
 package com.criczy.app.community
 
 import android.content.Context
+import android.util.Log
 import com.criczy.app.core.data.CommunityBackend
+import com.criczy.app.core.data.CommunityRuleException
 import com.criczy.app.core.data.CommunityPost
 import com.criczy.app.core.data.CommunityProfile
 import com.criczy.app.core.data.CommunityUser
@@ -14,6 +16,7 @@ import com.criczy.app.core.data.UsernameTakenException
 import com.google.firebase.FirebaseApp
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.crashlytics.FirebaseCrashlytics
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -24,6 +27,8 @@ import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.tasks.await
 import java.util.Date
+
+private const val TAG = "CriczyCommunity"
 
 /**
  * Firestore layout (rules in `firebase/firestore.rules`):
@@ -66,19 +71,32 @@ class FirestoreCommunityBackend(context: Context) : CommunityBackend {
     override suspend fun claimUsername(username: String): CommunityUser {
         val uid = uid()
         val nameRef = db.collection("usernames").document(username.lowercase())
-        try {
+        val claimed = try {
             db.runTransaction { tx ->
-                if (tx.get(nameRef).exists()) throw UsernameTakenException()
+                // This account already has a name (an earlier claim reached the server but not this phone):
+                // keep it. Writing a second one would be an update, which the rules refuse.
+                tx.get(user(uid)).getString("username")?.let { return@runTransaction it }
+                val owner = tx.get(nameRef)
+                if (owner.exists()) {
+                    if (owner.getString("uid") == uid) return@runTransaction username
+                    throw UsernameTakenException()
+                }
                 tx.set(nameRef, mapOf("uid" to uid))
                 tx.set(user(uid), mapOf("username" to username, "createdAt" to FieldValue.serverTimestamp()))
+                username
             }.await()
         } catch (e: Exception) {
-            // Taken, or claimed by someone else between the read and the write (the rules refuse it).
+            // A name claimed by someone else between the read and the write fails the commit's precondition;
+            // the transaction then retries and sees it, so only UsernameTakenException means "taken".
             if (e is UsernameTakenException || e.cause is UsernameTakenException) throw UsernameTakenException()
-            if ((e as? FirebaseFirestoreException)?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) throw UsernameTakenException()
+            Log.w(TAG, "Claiming a username failed", e)
+            runCatching { FirebaseCrashlytics.getInstance().recordException(e) }
+            if ((e as? FirebaseFirestoreException)?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+                throw CommunityRuleException("The community server refused this. Please try again later.")
+            }
             throw e
         }
-        return CommunityUser(uid, username, null)
+        return CommunityUser(uid, claimed, null)
     }
 
     override suspend fun posts(community: String, after: Long, limit: Int): List<CommunityPost> =

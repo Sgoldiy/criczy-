@@ -1,5 +1,7 @@
 package com.criczy.app.feature.match
 
+import com.criczy.app.ads.AdUnit
+import com.criczy.app.ads.BannerAdSlot
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.clickable
@@ -373,6 +375,7 @@ internal fun InfoTab(detail: MatchDetail, highlights: List<Highlight>, actions: 
                 }
             }
         }
+        item(key = "ad") { BannerAdSlot(AdUnit.BANNER_MATCH) }
     }
 }
 

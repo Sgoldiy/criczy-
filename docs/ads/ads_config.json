@@ -1,47 +1,73 @@
 {
   "ads_config": {
     "enabled": true,
-    "test_device_ids": [],
+    "test_device_ids": [
+      "REPLACE_WITH_YOUR_PHONE_ID"
+    ],
+    "app_open": {
+      "enabled": true,
+      "unit_id": "REPLACE_WITH_APP_OPEN_UNIT_ID",
+      "daily_cap": 1,
+      "grace_hours": 72,
+      "min_away_minutes": 20,
+      "quiet_after_link_minutes": 10
+    },
+    "banner_sticky": {
+      "enabled": true,
+      "unit_id": "REPLACE_WITH_BANNER_STICKY_UNIT_ID",
+      "screens": [
+        "home",
+        "series",
+        "news",
+        "favourites",
+        "more"
+      ]
+    },
+    "banner_browse": {
+      "enabled": true,
+      "unit_id": "REPLACE_WITH_BANNER_BROWSE_UNIT_ID"
+    },
+    "banner_match": {
+      "enabled": true,
+      "unit_id": "REPLACE_WITH_BANNER_MATCH_UNIT_ID"
+    },
+    "banner_replay": {
+      "enabled": true,
+      "unit_id": "REPLACE_WITH_BANNER_REPLAY_UNIT_ID"
+    },
+    "native_home_hero": {
+      "enabled": true,
+      "unit_id": "REPLACE_WITH_NATIVE_HOME_HERO_UNIT_ID",
+      "refresh_minutes": 5
+    },
+    "native_match": {
+      "enabled": true,
+      "unit_id": "REPLACE_WITH_NATIVE_MATCH_UNIT_ID"
+    },
+    "interstitial": {
+      "enabled": true,
+      "unit_id": "REPLACE_WITH_INTERSTITIAL_UNIT_ID",
+      "daily_cap": 3,
+      "grace_hours": 24,
+      "min_interval_minutes": 4,
+      "quiet_after_link_minutes": 10
+    },
     "native_home": {
       "enabled": true,
-      "unit_id": "REPLACE_WITH_NATIVE_UNIT_ID",
+      "unit_id": "REPLACE_WITH_NATIVE_HOME_UNIT_ID",
       "first_position": 3,
       "interval": 8
     },
     "native_news": {
       "enabled": true,
-      "unit_id": "REPLACE_WITH_NATIVE_UNIT_ID",
+      "unit_id": "REPLACE_WITH_NATIVE_NEWS_UNIT_ID",
       "first_position": 4,
       "interval": 6
-    },
-    "banner_match": {
-      "enabled": true,
-      "unit_id": "REPLACE_WITH_BANNER_UNIT_ID"
-    },
-    "banner_browse": {
-      "enabled": true,
-      "unit_id": "REPLACE_WITH_BANNER_UNIT_ID"
-    },
-    "interstitial": {
-      "enabled": true,
-      "unit_id": "REPLACE_WITH_INTERSTITIAL_UNIT_ID",
-      "min_interval_minutes": 4,
-      "daily_cap": 3,
-      "grace_hours": 48,
-      "quiet_after_link_minutes": 10
     },
     "rewarded": {
       "enabled": true,
       "unit_id": "REPLACE_WITH_REWARDED_UNIT_ID",
       "reward_hours": 24
-    },
-    "app_open": {
-      "enabled": false,
-      "unit_id": "REPLACE_WITH_APP_OPEN_UNIT_ID",
-      "min_away_minutes": 120,
-      "daily_cap": 1,
-      "grace_hours": 168,
-      "quiet_after_link_minutes": 10
     }
   }
 }
