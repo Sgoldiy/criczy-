@@ -55,7 +55,12 @@ import kotlin.coroutines.resume
  * finished match opens, the rewarded ad when the user asks for it, and the app open ad when the app goes to the
  * background. Nothing waits on the network on the main thread.
  */
-class GoogleAds(private val context: Context, private val debug: Boolean) : AdsBackend {
+class GoogleAds(
+    private val context: Context,
+    private val debug: Boolean,
+    /** The user's consent is known or has changed; true once nothing more is needed from the user. */
+    private val onConsent: (settled: Boolean) -> Unit = {},
+) : AdsBackend {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val prefs = context.getSharedPreferences("criczy_ads", Context.MODE_PRIVATE)
     private val _state = MutableStateFlow(AdsState(config = cachedConfig(), adFreeUntil = prefs.getLong("ad_free_until", 0)))
@@ -170,6 +175,7 @@ class GoogleAds(private val context: Context, private val debug: Boolean) : AdsB
     }
 
     private fun afterConsent(consent: ConsentInformation) {
+        reportConsent(consent)
         _state.update { it.copy(privacyOptions = consent.privacyOptionsRequirementStatus == ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED) }
         if (!consent.canRequestAds() || !initialised.compareAndSet(false, true)) return
         scope.launch {
@@ -179,6 +185,10 @@ class GoogleAds(private val context: Context, private val debug: Boolean) : AdsB
             _state.update { it.copy(ready = true) }
         }
     }
+
+    private fun reportConsent(consent: ConsentInformation) = onConsent(
+        consent.consentStatus == ConsentInformation.ConsentStatus.OBTAINED || consent.consentStatus == ConsentInformation.ConsentStatus.NOT_REQUIRED,
+    )
 
     private fun applyRequestConfiguration() {
         MobileAds.setRequestConfiguration(
@@ -192,7 +202,10 @@ class GoogleAds(private val context: Context, private val debug: Boolean) : AdsB
     }
 
     override fun showPrivacyOptions(activity: Activity) {
-        UserMessagingPlatform.showPrivacyOptionsForm(activity) { error -> if (error != null) Log.w(TAG, "Privacy options: ${error.message}") }
+        UserMessagingPlatform.showPrivacyOptionsForm(activity) { error ->
+            if (error != null) Log.w(TAG, "Privacy options: ${error.message}")
+            reportConsent(UserMessagingPlatform.getConsentInformation(activity))
+        }
     }
 
     override fun onOpenedFromLink() = saveHistory(history.copy(lastLinkOpen = now()))

@@ -1,7 +1,7 @@
 # Firebase: fan community
 
 The Community tab in Favourites uses Firebase Authentication (anonymous only) and Cloud
-Firestore. Nothing else from Firebase is included.
+Firestore. The app also uses Realtime Database (ads, `docs/ADS.md`, and the install count), Crashlytics and Analytics (below).
 
 ## How it works
 
@@ -45,3 +45,16 @@ Free (Spark) plan limits per day: 50,000 reads, 20,000 writes, 20,000 deletes.
 
 - Crashlytics: open Firebase Console → Crashlytics and enable it once. Only release builds send reports; the R8 mapping file uploads with each release build, so traces are readable.
 - Account deletion needs the current `firebase/firestore.rules` (they allow a member to delete their own `usernames/{name}` and `users/{uid}`): paste and Publish them again.
+
+## Install count and Analytics
+
+- **Install count:** `stats/installs` in Realtime Database is one number that goes up by one when a new install is first
+  opened (`InstallCounter`). Publish `firebase/database.rules.json` again (Realtime Database → Rules): the app may only
+  add one, and cannot read the number. Then set the starting value by hand: Realtime Database → Data → add `stats` →
+  `installs` = the total from Play Console. Users who already have the app are not counted when they update. A reinstall
+  counts again, an install never opened does not, and someone determined could inflate it: Play Console has the true figure.
+- **Analytics:** enable it once (Project settings → Integrations → Google Analytics) and download `google-services.json`
+  again. Users in the last 30 minutes: Analytics → Realtime. New installs appear as `first_open`. It is off until consent
+  is settled, and in Europe unless the user agreed (`UsageAnalytics`). Release builds only: debug has no Firebase client.
+- **Play Console → Data safety:** add app interactions, device or other IDs, approximate location and diagnostics,
+  collected for analytics.

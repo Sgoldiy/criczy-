@@ -56,6 +56,8 @@
              SDK start-up and ad loading work off the main thread, so ads never make the app stutter. -->
         <!-- Crash reports (Firebase Crashlytics): release builds only. -->
         <meta-data android:name="firebase_crashlytics_collection_enabled" android:value="${crashReports}" />
+        <!-- Analytics stays off until consent is settled (UsageAnalytics). -->
+        <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />
         <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="${admobAppId}" />
         <meta-data android:name="com.google.android.gms.ads.flag.OPTIMIZE_INITIALIZATION" android:value="true" />
         <meta-data android:name="com.google.android.gms.ads.flag.OPTIMIZE_AD_LOADING" android:value="true" />

@@ -44,6 +44,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val container = (application as CriczyApp).container
         if (savedInstanceState == null && intent?.data?.scheme == "criczy") container.ads.onOpenedFromLink()
+        container.installs.onOpened()
         // Hold the splash until preferences are read, so the theme and first screen never flicker.
         // Null until the first read from disk.
         val preferences = container.preferences.preferences.map<UserPreferences, UserPreferences?> { it }
