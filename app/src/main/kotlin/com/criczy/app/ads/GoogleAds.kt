@@ -9,6 +9,7 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
+import com.google.android.gms.ads.AdActivity
 import com.google.android.gms.ads.AdListener
 import com.google.android.gms.ads.AdLoader
 import com.google.android.gms.ads.AdRequest
@@ -78,6 +79,8 @@ class GoogleAds(private val context: Context, private val debug: Boolean) : AdsB
     private var rewardedLoading = false
     private var rewardedWanted = WeakReference<Activity>(null)
     private var liveMatches = 0
+    /** The app came to the front and the app open ad has not been considered yet. */
+    private var returning = false
     private var appOpen: Loaded<AppOpenAd>? = null
     private var appOpenLoading = false
     private var showingFullScreen = false
@@ -94,7 +97,13 @@ class GoogleAds(private val context: Context, private val debug: Boolean) : AdsB
             override fun onActivityDestroyed(activity: Activity) = dropBanners { it.context === activity }
             override fun onActivityCreated(activity: Activity, state: Bundle?) = Unit
             override fun onActivityStarted(activity: Activity) = Unit
-            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityResumed(activity: Activity) {
+                if (!returning || activity is AdActivity) return
+                returning = false
+                // Android hands over the link that opened the app (onNewIntent) after onStart, so only now, once
+                // resumed, is it known whether this return came from a notification or widget: no ad over those.
+                scope.launch(Dispatchers.Main) { showAppOpen(activity) }
+            }
             override fun onActivityPaused(activity: Activity) = Unit
             override fun onActivityStopped(activity: Activity) = Unit
             override fun onActivitySaveInstanceState(activity: Activity, state: Bundle) = Unit
@@ -371,10 +380,14 @@ class GoogleAds(private val context: Context, private val debug: Boolean) : AdsB
     private fun onForeground() {
         // Consent could not be settled earlier (a first launch offline): ask again now, or this session would have no ads.
         if (asked && !initialised.get()) activity.get()?.takeIf { !it.isDestroyed && !it.isFinishing }?.let { start(it) }
+        returning = true
+    }
+
+    private fun showAppOpen(activity: Activity) {
         val loaded = appOpen ?: return
-        val activity = activity.get() ?: return
+        if (activity.isDestroyed || activity.isFinishing) return
         val config = _state.value.config.unit(AdUnit.APP_OPEN)
-        if (showingFullScreen || liveMatches > 0 || !_state.value.shows(AdUnit.APP_OPEN)) return
+        if (!mayCoverScreen() || !_state.value.shows(AdUnit.APP_OPEN)) return
         if (!AdsPolicy.fresh(AdFormat.APP_OPEN, loaded.at, now())) { appOpen = null; return }
         if (!AdsPolicy.mayShowFullScreen(AdUnit.APP_OPEN, config, history, now())) return
         appOpen = null

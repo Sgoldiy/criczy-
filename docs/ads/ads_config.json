@@ -8,7 +8,7 @@
       "enabled": true,
       "unit_id": "REPLACE_WITH_APP_OPEN_UNIT_ID",
       "daily_cap": 1,
-      "grace_hours": 168,
+      "grace_hours": 72,
       "min_away_minutes": 20,
       "quiet_after_link_minutes": 10
     },
