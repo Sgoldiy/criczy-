@@ -45,6 +45,8 @@ data class AdUnitConfig(
     /** Native: list position of the first ad (after this many items) and items between ads. */
     val firstPosition: Int = 3,
     val interval: Int = 8,
+    /** Native: coming back to the slot this many minutes after its ad was seen loads a new one (0: only when it expires). */
+    val refreshMinutes: Int = 0,
     /** Full-screen formats: minutes between two ads of this unit, ads per day, hours after install before the first. */
     val minIntervalMinutes: Int = 4,
     val dailyCap: Int = 3,
@@ -52,7 +54,7 @@ data class AdUnitConfig(
     /** Full-screen formats: no ad for this long after opening the app from a notification, widget or link. */
     val quietAfterLinkMinutes: Int = 10,
     /** App open: minutes the app must have been in the background. */
-    val minAwayMinutes: Int = 120,
+    val minAwayMinutes: Int = 30,
     /** Rewarded: hours without banners, interstitials and app open ads after watching. */
     val rewardHours: Int = 24,
     /** Sticky banner: the main screens it shows on (keys of [StickyScreen]). */
@@ -64,11 +66,12 @@ data class AdUnitConfig(
         fun defaults(unit: AdUnit, unitId: String = "", enabled: Boolean = false) = when (unit) {
             AdUnit.NATIVE_HOME -> AdUnitConfig(enabled, unitId, firstPosition = 3, interval = 8)
             AdUnit.NATIVE_NEWS -> AdUnitConfig(enabled, unitId, firstPosition = 4, interval = 6)
-            AdUnit.NATIVE_HOME_HERO, AdUnit.NATIVE_MATCH -> AdUnitConfig(enabled, unitId)
+            AdUnit.NATIVE_HOME_HERO -> AdUnitConfig(enabled, unitId, refreshMinutes = 5)
+            AdUnit.NATIVE_MATCH -> AdUnitConfig(enabled, unitId)
             AdUnit.BANNER_MATCH, AdUnit.BANNER_BROWSE, AdUnit.BANNER_STICKY, AdUnit.BANNER_REPLAY -> AdUnitConfig(enabled, unitId)
-            AdUnit.INTERSTITIAL -> AdUnitConfig(enabled, unitId, minIntervalMinutes = 4, dailyCap = 3, graceHours = 48, quietAfterLinkMinutes = 10)
+            AdUnit.INTERSTITIAL -> AdUnitConfig(enabled, unitId, minIntervalMinutes = 4, dailyCap = 3, graceHours = 24, quietAfterLinkMinutes = 10)
             AdUnit.REWARDED -> AdUnitConfig(enabled, unitId, rewardHours = 24)
-            AdUnit.APP_OPEN -> AdUnitConfig(enabled, unitId, dailyCap = 1, graceHours = 168, quietAfterLinkMinutes = 10, minAwayMinutes = 120)
+            AdUnit.APP_OPEN -> AdUnitConfig(enabled, unitId, dailyCap = 1, graceHours = 168, quietAfterLinkMinutes = 10, minAwayMinutes = 30)
         }
     }
 }
@@ -109,6 +112,7 @@ fun parseAdsConfig(value: Any?, debug: Boolean): AdsConfig {
                 unitId = if (debug) unit.testId else (node["unit_id"] as? String).orEmpty().trim(),
                 firstPosition = node.int("first_position", base.firstPosition),
                 interval = node.int("interval", base.interval).coerceAtLeast(2),
+                refreshMinutes = node.int("refresh_minutes", base.refreshMinutes),
                 minIntervalMinutes = node.int("min_interval_minutes", base.minIntervalMinutes),
                 dailyCap = node.int("daily_cap", base.dailyCap),
                 graceHours = node.int("grace_hours", base.graceHours),
@@ -151,6 +155,8 @@ object AdsPolicy {
         if (!config.usable || adFree(history, now)) return false
         if (history.firstOpen == 0L || now - history.firstOpen < Duration.ofHours(config.graceHours.toLong()).toMillis()) return false
         if (now - history.lastLinkOpen < Duration.ofMinutes(config.quietAfterLinkMinutes.toLong()).toMillis()) return false
+        // Whatever the unit's own spacing, never soon after another full-screen ad (rewarded included).
+        if (now - (history.lastShown.values.maxOrNull() ?: 0) < FULL_SCREEN_GAP_MS) return false
         val last = history.lastShown[unit] ?: 0
         if (now - last < Duration.ofMinutes(config.minIntervalMinutes.toLong()).toMillis()) return false
         val today = if (history.shownDay == epochDay(now, zone)) history.shownToday[unit] ?: 0 else 0
@@ -169,5 +175,17 @@ object AdsPolicy {
 
     /** Ads keep for an hour (app open: four), after which Google no longer counts them; older ones are thrown away. */
     fun fresh(format: AdFormat, loadedAt: Long, now: Long): Boolean =
-        now - loadedAt < if (format == AdFormat.APP_OPEN) Duration.ofHours(4).toMillis() - 60_000 else Duration.ofMinutes(55).toMillis()
+        now - loadedAt < if (format == AdFormat.APP_OPEN) Duration.ofHours(4).toMillis() - 60_000 else MAX_AGE_MS
+
+    /** How long a loaded ad is kept (Google's limit is an hour). */
+    const val MAX_AGE_MS = 55 * 60_000L
+
+    /** The least time between any two full-screen ads, whichever their units. */
+    const val FULL_SCREEN_GAP_MS = 4 * 60_000L
+
+    /** The least time between two requests for the same place. */
+    const val MIN_GAP_MS = 60_000L
+
+    /** The wait after [failures] requests in a row found no ad: 1, 2, 4, 8, then 15 minutes. Google discourages quick retries. */
+    fun retryDelay(failures: Int): Long = (MIN_GAP_MS shl (failures - 1).coerceIn(0, 4)).coerceAtMost(15 * MIN_GAP_MS)
 }

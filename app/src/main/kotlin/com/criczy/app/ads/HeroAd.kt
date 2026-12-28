@@ -16,7 +16,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -49,8 +48,7 @@ fun rememberHeroAd(): HeroAd? {
     val state by ads.state.collectAsState()
     if (!state.shows(AdUnit.NATIVE_HOME_HERO)) return null
     if (ads === PreviewAds) return HeroAd.Preview
-    val ad by produceState<NativeAd?>(null, ads) { value = ads.nativeAd(AdUnit.NATIVE_HOME_HERO, HERO_SLOT) }
-    return ad?.let { HeroAd.Loaded(it) }
+    return rememberNativeAd(AdUnit.NATIVE_HOME_HERO, HERO_SLOT)?.let { HeroAd.Loaded(it) }
 }
 
 private const val HERO_SLOT = "home-hero"

@@ -1,6 +1,32 @@
 package com.criczy.app
 
+import android.app.Activity
+import android.content.Context
+import android.view.View
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.test.core.app.ApplicationProvider
+import com.criczy.app.ads.AdsBackend
+import com.criczy.app.ads.BannerAdSlot
+import com.criczy.app.ads.BannerHandle
+import com.criczy.app.ads.BannerPhase
+import com.criczy.app.ads.NativePool
+import com.criczy.app.ads.NoAds
+import com.criczy.app.feature.match.FinishedMatchBreak
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -40,6 +66,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** The ad rules, the database configuration, and where ads sit (placeholders of the real size). */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w411dp-h891dp-420dpi")
@@ -70,9 +97,9 @@ class AdsTest {
     }
 
     @Test
-    fun `no interstitial in the first two days, right after a link, too soon, or past the daily cap`() {
+    fun `no interstitial in the first day, right after a link, too soon, or past the daily cap`() {
         val history = AdsHistory(firstOpen = installed)
-        assertFalse(AdsPolicy.mayShowFullScreen(AdUnit.INTERSTITIAL, interstitial, history, installed + 47 * hour, utc), "grace period")
+        assertFalse(AdsPolicy.mayShowFullScreen(AdUnit.INTERSTITIAL, interstitial, history, installed + 23 * hour, utc), "grace period")
         val later = installed + 3 * day
         assertTrue(AdsPolicy.mayShowFullScreen(AdUnit.INTERSTITIAL, interstitial, history, later, utc))
         assertFalse(AdsPolicy.mayShowFullScreen(AdUnit.INTERSTITIAL, interstitial, history.copy(lastLinkOpen = later - 5 * 60_000), later, utc), "opened from a notification")
@@ -91,7 +118,7 @@ class AdsTest {
         val now = installed + 8 * day
         val away = AdsHistory(firstOpen = installed, lastBackground = now - 3 * hour)
         assertTrue(AdsPolicy.mayShowFullScreen(AdUnit.APP_OPEN, appOpen, away, now, utc))
-        assertFalse(AdsPolicy.mayShowFullScreen(AdUnit.APP_OPEN, appOpen, away.copy(lastBackground = now - 30 * 60_000), now, utc), "only half an hour away")
+        assertFalse(AdsPolicy.mayShowFullScreen(AdUnit.APP_OPEN, appOpen, away.copy(lastBackground = now - 20 * 60_000), now, utc), "only twenty minutes away")
         assertFalse(AdsPolicy.mayShowFullScreen(AdUnit.APP_OPEN, appOpen, away.copy(firstOpen = now - 3 * day), now, utc), "first week")
         assertFalse(AdsPolicy.mayShowFullScreen(AdUnit.APP_OPEN, appOpen, AdsPolicy.recordShown(AdUnit.APP_OPEN, away, now - hour, utc), now, utc), "one a day")
     }
@@ -101,6 +128,249 @@ class AdsTest {
         assertTrue(AdsPolicy.fresh(com.criczy.app.ads.AdFormat.INTERSTITIAL, 0, 50 * 60_000))
         assertFalse(AdsPolicy.fresh(com.criczy.app.ads.AdFormat.INTERSTITIAL, 0, 56 * 60_000))
         assertTrue(AdsPolicy.fresh(com.criczy.app.ads.AdFormat.APP_OPEN, 0, 3 * hour))
+    }
+
+    // ---------------------------------------------------------------- what is requested, and when
+
+    @Test
+    fun `a unit with no ad waits longer each time before asking again`() {
+        assertEquals(listOf(1L, 2, 4, 8, 15, 15), (1..6).map { AdsPolicy.retryDelay(it) / 60_000 })
+    }
+
+    /** A pool of numbered ads: [answers] says whether each request finds one. */
+    private inner class Pool(scope: CoroutineScope, private val answers: (Int) -> Boolean = { true }) {
+        var clock = 0L
+        var requests = 0
+        val destroyed = mutableListOf<Int>()
+        val pool = NativePool<Int>(scope, { clock }, { destroyed += it }) {
+            val n = ++requests
+            delay(500)
+            n.takeIf(answers)
+        }
+    }
+
+    @Test
+    fun `native slots share one request, and nothing is loaded that no slot asked for`() = runTest {
+        val p = Pool(this)
+        val hero = async { p.pool.acquire(AdUnit.NATIVE_HOME_HERO, "hero") }
+        val again = async { p.pool.acquire(AdUnit.NATIVE_HOME_HERO, "hero") }
+        assertEquals(1, hero.await())
+        assertEquals(1, p.requests, "two callers, one request")
+        assertEquals(1, again.await(), "the same slot gets the same ad")
+        advanceUntilIdle()
+        assertEquals(1, p.requests, "no spare is loaded")
+        assertTrue(p.destroyed.isEmpty())
+    }
+
+    @Test
+    fun `an ad whose slot scrolled away goes to the next slot`() = runTest {
+        val p = Pool(this)
+        val gone = launch { p.pool.acquire(AdUnit.NATIVE_HOME, "results-3") }
+        testScheduler.advanceTimeBy(100)
+        gone.cancel()
+        advanceUntilIdle()
+        assertEquals(1, p.pool.acquire(AdUnit.NATIVE_HOME, "results-11"))
+        assertEquals(1, p.requests)
+        assertTrue(p.destroyed.isEmpty())
+    }
+
+    @Test
+    fun `an empty native slot is filled later, not left empty or asked for at once`() = runTest {
+        val p = Pool(this) { it > 1 }
+        assertEquals(null, p.pool.acquire(AdUnit.NATIVE_HOME_HERO, "hero"))
+        assertEquals(60_000, p.pool.recheckIn(AdUnit.NATIVE_HOME_HERO, "hero"))
+        assertEquals(null, p.pool.acquire(AdUnit.NATIVE_HOME_HERO, "hero"))
+        assertEquals(1, p.requests, "still waiting")
+        p.clock = 60_000
+        assertEquals(2, p.pool.acquire(AdUnit.NATIVE_HOME_HERO, "hero"))
+    }
+
+    @Test
+    fun `an expired ad on screen is replaced, and ads off screen are destroyed`() = runTest {
+        val p = Pool(this) { it != 2 }
+        p.pool.hold("hero")
+        assertEquals(1, p.pool.acquire(AdUnit.NATIVE_HOME_HERO, "hero"))
+        p.clock = AdsPolicy.MAX_AGE_MS
+        assertEquals(1, p.pool.acquire(AdUnit.NATIVE_HOME_HERO, "hero"), "no new ad yet: the old one stays on screen")
+        assertTrue(p.destroyed.isEmpty())
+        p.clock += 60_000
+        assertEquals(3, p.pool.acquire(AdUnit.NATIVE_HOME_HERO, "hero"))
+        advanceUntilIdle()
+        assertEquals(listOf(1), p.destroyed)
+        p.pool.release("hero")
+        p.clock += AdsPolicy.MAX_AGE_MS
+        p.pool.hold("other")
+        p.pool.release("other")
+        assertEquals(listOf(1, 3), p.destroyed)
+    }
+
+    private class Banner(view: View) {
+        var clock = 0L
+        var requests = 0
+        var paused = false
+        val handle = BannerHandle(view, { clock }, { requests++ }, { paused = true }, { paused = false })
+    }
+
+    @Test
+    fun `a banner is kept while away and asks again only once seen and a minute old`() {
+        val b = Banner(View(ApplicationProvider.getApplicationContext()))
+        b.handle.attach("a")
+        b.handle.detach("a")
+        assertTrue(b.paused)
+        b.handle.onLoaded()
+        b.clock = 5 * 60_000
+        b.handle.attach("b")
+        assertEquals(1, b.requests, "loaded after its slot left: shown in the next one")
+        b.handle.onSeen()
+        b.handle.detach("b")
+        b.handle.attach("c")
+        assertEquals(2, b.requests, "seen, and older than a minute")
+        b.handle.onFailed()
+        assertEquals(BannerPhase.LOADED, b.handle.phase.value, "the old ad stays")
+        b.handle.detach("c")
+        b.handle.attach("d")
+        assertEquals(2, b.requests, "waiting after no ad")
+        b.clock += 60_000
+        b.handle.attach("e")
+        assertEquals(3, b.requests)
+        b.handle.detach("e")
+        assertEquals("d", b.handle.owner.value, "a swipe called back: the first slot has it again")
+    }
+
+    @Test
+    fun `an empty banner on screen asks again by itself after the wait`() {
+        val b = Banner(View(ApplicationProvider.getApplicationContext()))
+        b.handle.attach("a")
+        b.handle.onFailed()
+        assertEquals(60_000, b.handle.retryIn())
+        b.handle.retry()
+        assertEquals(1, b.requests, "too soon")
+        b.clock = 60_000
+        b.handle.retry()
+        b.handle.retry()
+        assertEquals(2, b.requests, "one request at a time")
+        assertEquals(BannerPhase.EMPTY, b.handle.phase.value, "no space taken while asking again")
+        b.handle.onFailed()
+        assertEquals(120_000, b.handle.retryIn())
+        b.clock += 120_000
+        b.handle.detach("a")
+        b.handle.retry()
+        assertEquals(2, b.requests, "off screen: nothing")
+    }
+
+    @Test
+    fun `an empty banner slot retries while it is composed`() {
+        val b = Banner(View(ApplicationProvider.getApplicationContext()))
+        val ads = object : AdsBackend by NoAds {
+            override val state = PreviewAds.state
+            override fun banner(context: Context, unit: AdUnit, widthDp: Int) = b.handle
+        }
+        compose.setCriczyContent { CompositionLocalProvider(LocalAds provides ads) { BannerAdSlot(AdUnit.BANNER_STICKY, label = false) } }
+        compose.waitForIdle()
+        compose.runOnIdle { b.handle.onFailed(); b.clock = 60_000 }
+        compose.mainClock.advanceTimeBy(61_000)
+        compose.waitForIdle()
+        assertEquals(2, b.requests)
+    }
+
+    @Test
+    fun `coming back to the hero shows its ad at once and replaces one seen five minutes ago`() = runTest {
+        val p = Pool(this) { it != 2 }
+        val five = 5 * 60_000L
+        p.pool.hold("hero")
+        val first = p.pool.acquire(AdUnit.NATIVE_HOME_HERO, "hero")!!
+        p.clock = five
+        assertEquals(first, p.pool.onReturn("hero", five))
+        assertEquals(first, p.pool.acquire(AdUnit.NATIVE_HOME_HERO, "hero"), "never seen: kept")
+        p.pool.seen(first)
+        p.clock += five - 1
+        p.pool.onReturn("hero", five)
+        p.pool.acquire(AdUnit.NATIVE_HOME_HERO, "hero")
+        assertEquals(1, p.requests, "seen less than five minutes ago")
+        p.clock += 1
+        assertEquals(first, p.pool.onReturn("hero", five), "shown while the new one loads")
+        assertEquals(first, p.pool.acquire(AdUnit.NATIVE_HOME_HERO, "hero"), "no new ad: the old one stays")
+        assertEquals(60_000, p.pool.recheckIn(AdUnit.NATIVE_HOME_HERO, "hero"))
+        p.clock += 60_000
+        assertEquals(3, p.pool.acquire(AdUnit.NATIVE_HOME_HERO, "hero"))
+        assertEquals(3, p.requests)
+        p.pool.seen(3)
+        p.clock += 2 * five
+        p.pool.onReturn("hero", 0)
+        assertEquals(3, p.pool.acquire(AdUnit.NATIVE_HOME_HERO, "hero"), "0: only when it expires")
+    }
+
+    @Test
+    fun `full-screen ads of different units keep their distance`() {
+        val now = installed + 9 * day
+        val away = AdsHistory(firstOpen = installed, lastBackground = now - 3 * hour)
+        for (other in listOf(AdUnit.APP_OPEN, AdUnit.REWARDED)) {
+            val shown = AdsPolicy.recordShown(other, away, now, utc)
+            assertFalse(AdsPolicy.mayShowFullScreen(AdUnit.INTERSTITIAL, interstitial, shown, now + 3 * 60_000, utc), "right after $other")
+            assertTrue(AdsPolicy.mayShowFullScreen(AdUnit.INTERSTITIAL, interstitial, shown, now + 4 * 60_000, utc))
+        }
+        val shown = AdsPolicy.recordShown(AdUnit.INTERSTITIAL, away, now - 60_000, utc)
+        assertFalse(AdsPolicy.mayShowFullScreen(AdUnit.APP_OPEN, appOpen, shown, now, utc))
+    }
+
+    /** Real banner slots around a plain view. */
+    @Test
+    fun `one banner view moves between slots`() {
+        val view = View(ApplicationProvider.getApplicationContext())
+        val b = Banner(view)
+        b.handle.onLoaded()
+        val ads = object : AdsBackend by NoAds {
+            override val state = PreviewAds.state
+            override fun banner(context: Context, unit: AdUnit, widthDp: Int) = b.handle
+        }
+        var second by mutableStateOf(false)
+        compose.setCriczyContent {
+            CompositionLocalProvider(LocalAds provides ads) {
+                Column {
+                    BannerAdSlot(AdUnit.BANNER_BROWSE)
+                    if (second) BannerAdSlot(AdUnit.BANNER_BROWSE)
+                }
+            }
+        }
+        compose.waitForIdle()
+        val first = view.parent
+        assertTrue(first != null)
+        second = true
+        compose.waitForIdle()
+        assertTrue(view.parent != null && view.parent !== first, "the newest slot has it")
+        second = false
+        compose.waitForIdle()
+        assertTrue(view.parent === first, "and gives it back")
+    }
+
+    @Test
+    fun `the interstitial's moment comes on going back from a finished match, not on moving on`() {
+        var breaks = 0
+        val ads = object : AdsBackend by NoAds {
+            override fun onNaturalBreak(activity: Activity) { breaks++ }
+        }
+        lateinit var nav: NavHostController
+        compose.setCriczyContent {
+            nav = rememberNavController()
+            CompositionLocalProvider(LocalAds provides ads) {
+                NavHost(nav, "home") {
+                    composable("home") { Text("home") }
+                    composable("match") { FinishedMatchBreak(finished = true); Text("match") }
+                    composable("player") { Text("player") }
+                }
+            }
+        }
+        compose.runOnIdle { nav.navigate("match") }
+        compose.waitForIdle()
+        compose.runOnIdle { nav.navigate("player") }
+        compose.waitForIdle()
+        assertEquals(0, breaks, "moving on to a player")
+        compose.runOnIdle { nav.popBackStack() }
+        compose.waitForIdle()
+        assertEquals(0, breaks, "back on the match")
+        compose.runOnIdle { nav.popBackStack() }
+        compose.waitForIdle()
+        assertEquals(1, breaks)
     }
 
     // ---------------------------------------------------------------- configuration from the database

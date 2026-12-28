@@ -1,12 +1,13 @@
 package com.criczy.app.feature.settings
 
 import com.criczy.app.ui.format.Formatters
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.material.icons.outlined.OndemandVideo
 import androidx.activity.compose.LocalActivity
 import com.criczy.app.ads.AdUnit
 import com.criczy.app.ads.LocalAds
+import com.criczy.app.ads.RewardedStatus
+import androidx.compose.runtime.DisposableEffect
 import com.criczy.app.ui.components.bottomBarPadding
 import android.Manifest
 import android.content.ActivityNotFoundException
@@ -215,16 +216,22 @@ private fun AdsSection() {
     val activity = LocalActivity.current ?: return
     val reward = state.shows(AdUnit.REWARDED)
     if (!reward && !state.privacyOptions) return
-    // Loaded when More opens, so the video starts at once if the user asks for it.
-    LaunchedEffect(reward) { if (reward) ads.prepareRewarded(activity) }
+    // Loaded when the user asks for it: most visits to More never do. Leaving stops the wait.
+    DisposableEffect(ads) { onDispose { ads.cancelRewarded() } }
     val hours = state.config.unit(AdUnit.REWARDED).rewardHours
     val hiddenUntil = state.adFreeUntil.takeIf { it > System.currentTimeMillis() }
     Section("Ads") {
         if (reward) {
             when {
                 hiddenUntil != null -> LinkRow(Icons.Outlined.OndemandVideo, "Ads hidden", "Banners and full-screen ads are off until ${Formatters.matchTime(java.time.Instant.ofEpochMilli(hiddenUntil))}") {}
-                state.rewardedReady -> LinkRow(Icons.Outlined.OndemandVideo, "Hide ads for $hours hours", "Watch one short video to turn off banners and full-screen ads") { ads.showRewarded(activity) {} }
-                else -> LinkRow(Icons.Outlined.OndemandVideo, "Hide ads for $hours hours", "Getting a video ready…") {}
+                else -> LinkRow(
+                    Icons.Outlined.OndemandVideo, "Hide ads for $hours hours",
+                    when (state.rewarded) {
+                        RewardedStatus.IDLE -> "Watch one short video to turn off banners and full-screen ads"
+                        RewardedStatus.LOADING -> "Getting a video…"
+                        RewardedStatus.UNAVAILABLE -> "No video available right now. Tap to try again."
+                    },
+                ) { if (state.rewarded != RewardedStatus.LOADING) ads.requestRewarded(activity) }
             }
         }
         if (state.privacyOptions) LinkRow(Icons.Outlined.PrivacyTip, "Ad privacy choices", "Change how ads may use your data") { ads.showPrivacyOptions(activity) }
@@ -286,7 +293,7 @@ internal val privacySections = listOf(
     "What is sent over the internet" to "To show scores, news and images the app requests them from cricket.com.au's servers. As with any website, those servers receive your IP address and basic technical details of the request. Criczy adds no identifiers to these requests.",
     "Fan community" to "Joining the community creates an anonymous account with Google Firebase, with no email, phone number or password, and stores the username you choose so nobody else can take it. Your posts, polls, votes and reports are stored in Firebase with that username, can be read by everyone using the app, and are deleted automatically 24 hours after the post was made. Opening a team's community downloads that team's posts. Firebase receives your IP address to provide the service. Report anything abusive from the post's menu; posts reported by several people are hidden.",
     "Deleting your account" to "Delete your community account at any time: Favourites → Community → ⋮ → Delete my community account. Your username, profile, posts and anonymous account are deleted straight away; votes and reports carry no name and are deleted within 24 hours. Without the app, see https://sgoldiy.github.io/criczy-/delete-account.html.",
-    "Ads" to "Criczy shows ads from Google AdMob in lists, at the end of some pages and, now and then, full screen between pages. Never on a live match, in notifications or in widgets. To show and measure ads, Google receives your device's advertising ID, IP address (from which an approximate location can be worked out) and how you interact with ads. In the European Economic Area, the UK and some US states, you are asked for consent before ads use this data, and you can change your choice at any time in More, under Ad privacy choices. You can reset or delete your advertising ID in your phone's settings. Google's use of this data is described at https://policies.google.com/technologies/partner-sites. Which ads appear and how often is set remotely through Firebase Realtime Database, which receives your IP address to provide the service.",
+    "Ads" to "Criczy shows ads from Google AdMob in lists, at the bottom of the main screens, under shot replays, at the end of some pages and, now and then, full screen between pages or when you come back to the app. Full-screen ads never cover a live match, and there are no ads in notifications or widgets. To show and measure ads, Google receives your device's advertising ID, IP address (from which an approximate location can be worked out) and how you interact with ads. In the European Economic Area, the UK and some US states, you are asked for consent before ads use this data, and you can change your choice at any time in More, under Ad privacy choices. You can reset or delete your advertising ID in your phone's settings. Google's use of this data is described at https://policies.google.com/technologies/partner-sites. Which ads appear and how often is set remotely through Firebase Realtime Database, which receives your IP address to provide the service.",
     "Crash reports" to "If the app crashes, a crash report is sent to Google Firebase Crashlytics so the problem can be fixed: the error, the app version, the phone model and Android version, and an installation identifier created by Firebase. Reports contain no username, posts or contact details, and are kept for 90 days.",
     "Notifications" to "Match alerts are worked out on your device by checking scores periodically. No notification service or token is involved. You can turn alerts off in More, or in your system settings.",
     "Links" to "News stories, videos, tickets and maps open in your browser or other apps, which have their own privacy practices.",

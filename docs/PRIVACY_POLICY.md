@@ -1,6 +1,6 @@
 # Criczy privacy policy
 
-_Last updated: 18 November 2026 (ads added)_
+_Last updated: 28 December 2026 (where ads appear)_
 
 ## Summary
 
@@ -24,7 +24,7 @@ Delete your community account at any time: Favourites → Community → ⋮ → 
 
 ## Ads
 
-Criczy shows ads from Google AdMob in lists, at the end of some pages and, now and then, full screen between pages. Never on a live match, in notifications or in widgets. To show and measure ads, Google receives your device's advertising ID, IP address (from which an approximate location can be worked out) and how you interact with ads. In the European Economic Area, the UK and some US states, you are asked for consent before ads use this data, and you can change your choice at any time in More, under Ad privacy choices. You can reset or delete your advertising ID in your phone's settings. Google's use of this data is described at [policies.google.com/technologies/partner-sites](https://policies.google.com/technologies/partner-sites). Which ads appear and how often is set remotely through Firebase Realtime Database, which receives your IP address to provide the service.
+Criczy shows ads from Google AdMob in lists, at the bottom of the main screens, under shot replays, at the end of some pages and, now and then, full screen between pages or when you come back to the app. Full-screen ads never cover a live match, and there are no ads in notifications or widgets. To show and measure ads, Google receives your device's advertising ID, IP address (from which an approximate location can be worked out) and how you interact with ads. In the European Economic Area, the UK and some US states, you are asked for consent before ads use this data, and you can change your choice at any time in More, under Ad privacy choices. You can reset or delete your advertising ID in your phone's settings. Google's use of this data is described at [policies.google.com/technologies/partner-sites](https://policies.google.com/technologies/partner-sites). Which ads appear and how often is set remotely through Firebase Realtime Database, which receives your IP address to provide the service.
 
 ## Crash reports
 
